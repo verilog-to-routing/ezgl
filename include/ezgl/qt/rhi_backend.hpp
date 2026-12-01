@@ -22,8 +22,10 @@ class rhi_renderer;
  * Owns a persistent @ref rhi_renderer plus the redraw-suspension scheduling
  * state (the suspend flag and pending-redraw flags). Full redraws run both
  * draw callbacks and submit rebuilt scene geometry via @ref rhi_renderer::flush().
- * Camera-only redraws reuse the scene geometry, run the immediate draw callback,
- * and replay the persistent overlay commands for the updated view.
+ * Camera-only redraws only runs the immediate callback and replays the persistent overlay commands.
+ * A camera transform is applied to the geometry inside the GPU to avoid building a fresh one.
+ * Both types of redraw follow the same composition order:
+ * scene geometry (bottom) -> persistent overlay -> immediate overlay (top).
  *
  * @par Suspend / pending flag state machine
  * For why this bracket exists at all, who calls it, and why only the RHI
