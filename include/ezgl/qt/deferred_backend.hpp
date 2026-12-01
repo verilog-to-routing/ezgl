@@ -70,7 +70,7 @@ private:
 
     QWidget*                           m_drawing_area;                   ///< Target Qt widget (not owned); the DrawingAreaWidget supplying the surface.
     draw_canvas_persistent_fn          m_draw_persistent_callback;       ///< Application scene-drawing callback, invoked each redraw.
-    draw_canvas_immediate_fn           m_draw_immediate_callback;        ///< Records immediate content after the main scene.
+    draw_canvas_immediate_fn           m_draw_immediate_callback;        ///< Records immediate content after the main scene, invoked after the persistent callback.
     camera*                            m_camera;                         ///< Camera providing the view and world→screen transform (not owned).
     color                              m_background_color;               ///< Color the surface is cleared to before each frame.
 

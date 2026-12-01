@@ -42,9 +42,9 @@ enum class view_change_reason {
 /**
  * @brief Application-supplied main scene-drawing callback.
  *
- * Draw the main scene. The name "persistent" is trivial for the immediate and deferred backends,
- * but meaningful for the RHI backend: it draws the scene into GPU buffers and a persistent overlay that can be reused across frames.
- * Therfore, "persistent" refers to the nature of the scene geometry drawn here, rather than how this callback behaves.
+ * Draw the main scene. The name "persistent" is trivial to the immediate and deferred backends,
+ * but meaningful to the RHI backend: it draws the scene into GPU buffers and a persistent overlay that can be reused across frames
+ * under certain consitions. Therfore, "persistent" refers to the nature of the scene geometry drawn here, rather than how this callback behaves.
  */
 using draw_canvas_persistent_fn = std::function<void(renderer*)>;
 
@@ -58,8 +58,8 @@ using draw_canvas_persistent_fn = std::function<void(renderer*)>;
  * they are small and cheap to recompute. This callback is invoked at every frame regardless of whether the persistent callback is reused or not,
  * and the output is painted into a separate overlay composited on top of the GPU scene buffers / persistent overlay.
  * 
- * This can be super helpful for small scene changes that would otherwise force a rebuild of the entire GPU buffers and persistent overlay,
- * especially if they occur frequently and consequently impact rendering speed.
+ * This can be super helpful for small scene changes that would otherwise force a rebuild of the GPU buffers and persistent overlay,
+ * especially if they occur frequently and cause a slow rendering speed.
  */
 using draw_canvas_immediate_fn = std::function<void(renderer*)>;
 
@@ -148,6 +148,7 @@ public:
      *
      * On non-RHI paths, this always falls back to a full redraw.
      * RHI runs the immediate draw callback and replays the persistent overlay commands on a camera-only redraw.
+     * RHI composites both overlays in the same order as on a full redraw.
      *
      * @param reason Reason that triggers this view change (e.g. pan, zoom_in).
      */

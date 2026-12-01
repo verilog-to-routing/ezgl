@@ -33,9 +33,9 @@ decides *how* to push it to the GPU.** They hand off through the widget's inbox.
 
 Three kinds of arrow, one per path the backend can take:
 
-- **solid** — *full redraw* (`redraw()`): A full redraw runs both callbacks and rebuilds the scene geometry.
-- **dashed** — *camera-only* (`redraw_camera_only()`): RHI reuses the scene geometry, reruns the immediate callback, and replays the persistent overlay commands for the updated view.
-- **thick** — *headless* (`render_to_image()`): render straight to a PNG through both callbacks with its own throw-away `QRhi`, no window, no render thread.
+- **solid** — *full redraw* (`redraw()`): A full redraw runs both callbacks and rebuilds the scene geometry. After all layers are painted, the final composition order follows scene geometry -> persistent overlay -> immediate overlay.
+- **dashed** — *camera-only* (`redraw_camera_only()`): RHI runs the immediate callback, and replays the persistent overlay commands for the updated view. The scene geometry is reused by the GPU. Composition order still follows full redraw. Note that the order in which callback/commands are run has nothing to do with the composition order.
+- **thick** — *headless* (`render_to_image()`): render straight to a PNG through both callbacks with its own throw-away `QRhi`, no window, no render thread. Same composition rule applies.
 
 ```mermaid
 flowchart TD

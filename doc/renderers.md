@@ -8,7 +8,7 @@ command-line flag, so the same drawing can be run through all three (see
 [`include/ezgl/qt/render_backend.hpp`](../include/ezgl/qt/render_backend.hpp)).
 The **default is `rhi`**; the other two are available for compatibility
 and fallback. On a full redraw, all three run the persistent draw callback
-followed by the optional immediate draw callback. See `ezgl::draw_canvas_persistent_fn` and `ezgl::draw_canvas_immediate_fn` in [`render_backend.hpp`](../include/ezgl/qt/render_backend.hpp) for details about the two draw callbacks.
+followed by the optional immediate draw callback. See `ezgl::draw_canvas_persistent_fn` and `ezgl::draw_canvas_immediate_fn` in [`render_backend.hpp`](../include/ezgl/qt/render_backend.hpp) for what persistent and immediate mean.
 
 ---
 
@@ -81,7 +81,9 @@ and an offscreen `QRhi` swapchain for `render_to_image()` (used by
 from GLSL to `.qsb` by `qsb` at build time (see the project README) and
 loaded from the Qt resource system. The CPU records vertex/index buffers
 once per scene change, then the GPU rasterizes — removing the CPU
-rasterization bottleneck of the QPainter-based paths.
+rasterization bottleneck of the QPainter-based paths. There are three layers:
+GPU geometry, persistent overlay and immediate overlay. All are rendered seperately,
+and RHI composites the persistent overlay over the GPU geometry and composites the immediate overlay last.
 
 **Pros**
 - GPU-rasterized — scales to massive scenes at interactive frame rates.
@@ -89,9 +91,11 @@ rasterization bottleneck of the QPainter-based paths.
   without CPU AA cost. Same sample count on-screen and in the offscreen
   `render_to_image()` path (the offscreen path resolves to a single-sample
   texture before readback so PNGs come out as you'd see them on screen).
-- When the scene geometry can be reused during pan or zoom, RHI applies
-  the updated camera transform to that geometry, replays the persistent
-  overlay commands, and runs the immediate callback without needing to rebuild the GPU buffers, significantly improving rendering speed.
+- When the scene geometry can be reused during pan or zoom, RHI only runs 
+  the immediate callback and replays the persistent overlay commands.
+  A camera transform is applied to the geometry inside the GPU to
+  avoid building a fresh one, and this significantly improves rendering speed.
+  The composition order still follows what the overview description says.
 
 **Cons**
 - `QRhiWidget` cannot acquire a QRhi under `QT_QPA_PLATFORM=offscreen`.

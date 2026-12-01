@@ -42,7 +42,8 @@ namespace ezgl {
  * connects to the widget's resize and paint events to remain responsive.
  *
  * Each canvas is double-buffered. A full redraw runs the persistent draw callback
- * followed by the optional immediate draw callback.
+ * followed by the optional immediate draw callback. @see draw_canvas_persistent_fn and
+ * draw_canvas_immediate_fn defined in render_backend.hpp for why we may need two callbacks.
  */
 class canvas {
 public:
@@ -83,7 +84,7 @@ public:
    * 
    * On the RHI path, the RHI backend checks whether the existing scene buffer can be reused.
    * If reuse is allowed, the backend updates the camera transform, runs the immediate draw callback,
-   * and replays the persistent overlay commands.
+   * and replays the persistent overlay commands. RHI composites both overlays in the same order as on a full redraw.
    * Otherwise, or on non-RHI paths, this falls back to a full redraw.
    */
   void redraw_at_view_change(view_change_reason reason);
@@ -123,7 +124,11 @@ public:
    *
    * Set this before building the UI or rendering offscreen. The backend copies
    * the callback when it is created.
-   * @see draw_canvas_immediate_fn
+   * Unlike the persistent callback, the immediate one is rerun at every frame and its content never goes into the GPU buffers on RHI.
+   * Therefore, the best drawing calls to put here are small scene changes that would otherwise force a rebuild of the GPU buffers and persistent overlay,
+   * especially if they occur frequently and cause a slow rendering speed.
+   * 
+   * @see draw_canvas_immediate_fn for more details
    */
   void set_draw_immediate_callback(draw_canvas_immediate_fn cbk);
 
