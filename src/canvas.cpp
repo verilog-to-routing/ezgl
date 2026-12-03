@@ -47,13 +47,13 @@ namespace {
 // If the requested type is rhi but no GPU is available, falls back to
 // immediate (QPainter) transparently.
 std::unique_ptr<ezgl::render_backend> make_backend(
-    ezgl::renderer_type            type,
-    QWidget*                       widget, // RhiCanvasWidget*, DrawingAreaWidget*, or nullptr
-    ezgl::draw_canvas_persistent_fn           draw_persistent_callback,
-    ezgl::draw_canvas_immediate_fn            draw_immediate_callback,
-    ezgl::decide_reuse_geometry_fn decide_reuse_geometry_callback, // Only meaningful when the rhi renderer is used.
-    ezgl::camera*                  cam,
-    ezgl::color                    bg)
+    ezgl::renderer_type               type,
+    QWidget*                          widget, // RhiCanvasWidget*, DrawingAreaWidget*, or nullptr
+    ezgl::draw_canvas_persistent_fn   draw_persistent_callback,
+    ezgl::draw_canvas_immediate_fn    draw_immediate_callback,
+    ezgl::decide_reuse_geometry_fn    decide_reuse_geometry_callback, // Only meaningful when the rhi renderer is used.
+    ezgl::camera*                     cam,
+    ezgl::color                       bg)
 {
     ezgl::renderer_type effective = type;
     if (effective == ezgl::renderer_type::rhi && !ezgl::probe_rhi()) {

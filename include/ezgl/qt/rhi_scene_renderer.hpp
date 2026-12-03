@@ -52,7 +52,8 @@ namespace ezgl {
  * shaders are pipeline-specific.
  *
  * Render order is painter's-algorithm: fills first, then lines, then
- * arrows, then the persistent overlay, then the immediate overlay.
+ * arrows, then other persistent-scene primitives not handled by the GPU
+ * (such as text and arcs) as the persistent overlay, then the immediate overlay.
  * Depth test/write disabled (2D). Geometry uses straight alpha blending
  * (SrcAlpha / OneMinusSrcAlpha), and both overlays use premultiplied alpha.
  * All pipelines call @c setSampleCount(EZGL_RHI_SAMPLE_COUNT) so they match

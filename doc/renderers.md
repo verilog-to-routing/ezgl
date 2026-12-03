@@ -82,8 +82,7 @@ from GLSL to `.qsb` by `qsb` at build time (see the project README) and
 loaded from the Qt resource system. The CPU records vertex/index buffers
 once per scene change, then the GPU rasterizes — removing the CPU
 rasterization bottleneck of the QPainter-based paths. There are three layers:
-GPU geometry, persistent overlay and immediate overlay. All are rendered seperately,
-and RHI composites the persistent overlay over the GPU geometry and composites the immediate overlay last.
+GPU geometry, persistent overlay and immediate overlay. RHI draws the GPU geometry from the persistent callback first. Primitives that the GPU pipelines do not handle, such as text and arcs, are painted into the persistent overlay and composited above that geometry regardless of draw-call order. All primitives from the immediate callback are painted together into the immediate overlay, which is composited last.
 
 **Pros**
 - GPU-rasterized — scales to massive scenes at interactive frame rates.
@@ -95,7 +94,7 @@ and RHI composites the persistent overlay over the GPU geometry and composites t
   the immediate callback and replays the persistent overlay commands.
   A camera transform is applied to the geometry inside the GPU to
   avoid building a fresh one, and this significantly improves rendering speed.
-  The composition order still follows what the overview description says.
+  The composition order still follows what the overview says.
 
 **Cons**
 - `QRhiWidget` cannot acquire a QRhi under `QT_QPA_PLATFORM=offscreen`.
@@ -105,7 +104,7 @@ and RHI composites the persistent overlay over the GPU geometry and composites t
   `render_to_image()` creates an offscreen QRhi directly.
 - Persistent text, arcs, and surfaces are painted on the CPU by an internal
   `deferred_renderer`. The immediate callback paints into a second CPU-rendered
-  overlay through an internal `immediate_renderer`. RHI composites the persistent overlay over the GPU geometry and composites the immediate overlay last.
+  overlay through an internal `immediate_renderer`.
 - Driver-dependent: Vulkan/D3D12/Metal behavior is mostly portable, but
   GLSL variants and pipeline state differ per driver; the build bakes
   multiple GLSL versions (`100es,120,150,330`) plus HLSL 50 and MSL 12

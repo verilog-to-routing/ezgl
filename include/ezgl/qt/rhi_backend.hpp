@@ -24,8 +24,10 @@ class rhi_renderer;
  * draw callbacks and submit rebuilt scene geometry via @ref rhi_renderer::flush().
  * Camera-only redraws only runs the immediate callback and replays the persistent overlay commands.
  * A camera transform is applied to the geometry inside the GPU to avoid building a fresh one.
- * Both types of redraw follow the same composition order:
- * scene geometry (bottom) -> persistent overlay -> immediate overlay (top).
+ * Both redraw paths draw the GPU geometry first, then composite other persistent-scene primitives
+ * that the GPU pipelines do not handle, such as text and arcs, above that
+ * geometry regardless of draw-call order. All immediate callback primitives
+ * share one overlay, which is composited last.
  *
  * @par Suspend / pending flag state machine
  * For why this bracket exists at all, who calls it, and why only the RHI
