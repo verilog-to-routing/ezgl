@@ -24,16 +24,18 @@ public:
     /**
      * @param drawing_area     Qt widget to render into (a DrawingAreaWidget,
      *                         which supplies the off-screen surface).
-     * @param draw_callback    Application scene-drawing callback, invoked each
+     * @param draw_persistent_callback    Application scene-drawing callback, invoked each
      *                         redraw.
+     * @param draw_immediate_callback Application draw callback invoked after the persistent callback.
      * @param cam              Camera supplying the view and world→screen
      *                         transform.
      * @param background_color Color the surface is cleared to before each frame.
      */
     immediate_backend(QWidget*       drawing_area,
-                      draw_canvas_fn draw_callback,
-                      camera*        cam,
-                      color          background_color);
+                      draw_canvas_persistent_fn draw_persistent_callback,
+                      draw_canvas_immediate_fn  draw_immediate_callback,
+                      camera*                  cam,
+                      color                    background_color);
 
     /// Destroys the owned Painter and renderer. The surface is owned by the
     /// DrawingAreaWidget, so it is not freed here.
@@ -41,7 +43,7 @@ public:
 
     // render_backend interface overrides.
 
-    /// @name Clear the surface to the background color, draw the scene directly through the immediate_renderer, and request a widget repaint.
+    /// @name Clear the surface to the background color, run both draw callbacks through the same immediate_renderer, and request a widget repaint.
     /// @{
     void redraw() override;
     /// @}
@@ -67,14 +69,15 @@ private:
     /// the Painter and immediate_renderer. Called on construction and on every resize.
     void recreate_surface();
 
-    QWidget*            m_drawing_area;     ///< Target Qt widget (not owned); the DrawingAreaWidget supplying the surface.
-    draw_canvas_fn      m_draw_callback;    ///< Application scene-drawing callback, invoked each redraw.
-    camera*             m_camera;           ///< Camera providing the view and world→screen transform (not owned).
-    color               m_background_color; ///< Color the surface is cleared to before each frame.
+    QWidget*                  m_drawing_area;             ///< Target Qt widget (not owned); the DrawingAreaWidget supplying the surface.
+    draw_canvas_persistent_fn m_draw_persistent_callback; ///< Application scene-drawing callback, invoked each redraw.
+    draw_canvas_immediate_fn  m_draw_immediate_callback;  ///< Draws immediate content after the main scene.
+    camera*                   m_camera;                   ///< Camera providing the view and world→screen transform (not owned).
+    color                     m_background_color;         ///< Color the surface is cleared to before each frame.
 
-    QImage*             m_surface  = nullptr; ///< Off-screen render target; owned by the DrawingAreaWidget, not freed here.
-    Painter*            m_painter  = nullptr; ///< Painter wrapping m_surface; owned, recreated on resize, deleted in dtor.
-    immediate_renderer* m_renderer = nullptr; ///< Immediate renderer drawing through m_painter; owned, recreated on resize, deleted in dtor.
+    QImage*                   m_surface  = nullptr;       ///< Off-screen render target; owned by the DrawingAreaWidget, not freed here.
+    Painter*                  m_painter  = nullptr;       ///< Painter wrapping m_surface; owned, recreated on resize, deleted in dtor.
+    immediate_renderer*       m_renderer = nullptr;       ///< Immediate renderer drawing through m_painter; owned, recreated on resize, deleted in dtor.
 };
 
 } // namespace ezgl

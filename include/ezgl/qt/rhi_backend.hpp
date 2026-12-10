@@ -20,11 +20,14 @@ class rhi_renderer;
  *       They are defined once in the glossary at the top of @ref rhi_types.hpp.
  *
  * Owns a persistent @ref rhi_renderer plus the redraw-suspension scheduling
- * state (the suspend flag and pending-redraw flags). Full redraws go through
- * @ref rhi_renderer::flush() — the heavy path: it re-runs the draw callback and
- * re-uploads scene geometry to the GPU. Camera-only redraws go through
- * @ref rhi_renderer::flush_mvp_only(), which is cheap: it only updates the MVP
- * transform on the GPU and reuses the existing geometry buffers.
+ * state (the suspend flag and pending-redraw flags). Full redraws run both
+ * draw callbacks and submit rebuilt scene geometry via @ref rhi_renderer::flush().
+ * Camera-only redraws only runs the immediate callback and replays the persistent overlay commands.
+ * A camera transform is applied to the geometry inside the GPU to avoid building a fresh one.
+ * Both redraw paths draw the GPU geometry first, then composite other persistent-scene primitives
+ * that the GPU pipelines do not handle, such as text and arcs, above that
+ * geometry regardless of draw-call order. All immediate callback primitives
+ * share one overlay, which is composited last.
  *
  * @par Suspend / pending flag state machine
  * For why this bracket exists at all, who calls it, and why only the RHI
@@ -47,7 +50,7 @@ class rhi_renderer;
  * @par Headless capture
  * @ref render_to_image() never touches the on-screen widget or its
  * @ref rhi_renderer. It constructs a transient @ref rhi_renderer via the
- * headless (size-based) constructor, runs the draw callback through it,
+ * headless (size-based) constructor, runs both draw callbacks,
  * calls @ref rhi_renderer::flush_capture(), and passes the captured
  * frame into the static helper @ref RhiCanvasWidget::render_offscreen(),
  * which builds its own standalone @c QRhi over @c QOffscreenSurface. No
@@ -56,23 +59,24 @@ class rhi_renderer;
 class rhi_backend final : public render_backend {
 public:
     /// Construct an on-screen GPU backend bound to an existing
-    /// @ref RhiCanvasWidget. Stores the draw callback (run on every full
-    /// redraw), the decide_reuse_geometry callback (tells redraw_at_view_change()
+    /// @ref RhiCanvasWidget. Stores both draw callbacks, the
+    /// decide_reuse_geometry callback (tells redraw_at_view_change()
     /// whether to perform a camera-only or full redraw), the @ref camera (queried for the MVP), and the background
     /// clear color. The owned @ref rhi_renderer is created lazily on the first
-    /// @ref redraw(); none of the arguments are owned by this backend.
+    /// @ref redraw(). The widget and camera are borrowed.
     rhi_backend(RhiCanvasWidget*         widget,
-                draw_canvas_fn           draw_callback,
+                draw_canvas_persistent_fn draw_persistent_callback,
+                draw_canvas_immediate_fn  draw_immediate_callback,
                 decide_reuse_geometry_fn decide_reuse_geometry_callback,
                 camera*                  cam,
                 color                    background_color);
 
-    /// Destroys the owned @ref rhi_renderer. The widget, camera, and draw
-    /// callback are non-owning and outlive this backend.
+    /// Destroys the owned @ref rhi_renderer. The widget and camera are
+    /// non-owning and outlive this backend.
     ~rhi_backend() override;
 
-    /// Full redraw: (re)create the @ref rhi_renderer if needed, run the draw
-    /// callback, and present a GPU frame via @ref rhi_renderer::flush(). Always
+    /// Full redraw: (re)create the @ref rhi_renderer if needed, run both draw
+    /// callbacks, and present a GPU frame via @ref rhi_renderer::flush(). Always
     /// flushes immediately; it is not deferred while redrawing is suspended
     /// (@ref suspend_redraw / @ref resume_redraw) — only @ref on_resize defers.
     void redraw() override;
@@ -84,6 +88,12 @@ public:
      */
     void redraw_at_view_change(view_change_reason reason) override;
 
+    /// Camera-only redraw: reuse the geometry from a completed full redraw,
+    /// run the immediate draw callback, and update the MVP and overlays via
+    /// @ref rhi_renderer::flush_mvp_only(). Always flushes immediately; it is not deferred
+    /// while redrawing is suspended (@ref suspend_redraw / @ref resume_redraw) — only @ref on_resize defers.
+    void redraw_camera_only();
+
     /**
      * @brief Determine if the cached geometry is valid to reuse for a camera-only redraw after a view change.
      * 
@@ -92,11 +102,6 @@ public:
      * @return Return true to indicate the geometry can be reused. Return false otherwise.
      */
     bool valid_to_reuse_geometry(view_change_reason reason);
-
-    /// Camera-only redraw: performs a MVP transformation via @ref rhi_renderer::flush_mvp_only() instead of
-    /// calling the expensive @ref redraw(). Always flushes immediately; it is not deferred
-    /// while redrawing is suspended (@ref suspend_redraw / @ref resume_redraw) — only @ref on_resize defers.
-    void redraw_camera_only();
 
     /// Suspend redrawing. While suspended, @ref on_resize records a pending
     /// redraw instead of flushing, so a burst of show/resize events during
@@ -129,7 +134,8 @@ public:
 
 private:
     RhiCanvasWidget*              m_widget;                         ///< Non-owning on-screen canvas this backend presents into.
-    draw_canvas_fn                m_draw_callback;                  ///< User draw routine re-run on every full redraw.
+    draw_canvas_persistent_fn     m_draw_persistent_callback;       ///< User draw routine re-run on every full redraw.
+    draw_canvas_immediate_fn      m_draw_immediate_callback;        ///< Draw routine run on full and camera-only redraws.
     decide_reuse_geometry_fn      m_decide_reuse_geometry_callback; ///< Callback used to determine if the cached geometry can be reused for a camera-only redraw.
     camera*                       m_camera;                         ///< Non-owning camera supplying the world→screen MVP.
     QColor                        m_bg_color;                       ///< Frame clear color.

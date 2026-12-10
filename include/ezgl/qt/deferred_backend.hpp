@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ezgl/qt/render_backend.hpp"
+#include "ezgl/qt/deferred_renderer.hpp"
 #include "ezgl/camera.hpp"
 #include "ezgl/color.hpp"
 
@@ -22,23 +23,26 @@ public:
     /**
      * @param drawing_area     Qt widget to render into (a DrawingAreaWidget,
      *                         which supplies the off-screen surface).
-     * @param draw_callback    Application scene-drawing callback, invoked each
+     * @param draw_persistent_callback    Application scene-drawing callback, invoked each
      *                         redraw.
+     * @param draw_immediate_callback Application draw callback invoked after the persistent callback.
      * @param cam              Camera supplying the view and world→screen
      *                         transform.
      * @param background_color Color the surface is cleared to before each frame.
      */
     deferred_backend(QWidget*       drawing_area,
-                     draw_canvas_fn draw_callback,
-                     camera*        cam,
-                     color          background_color);
+                     draw_canvas_persistent_fn draw_persistent_callback,
+                     draw_canvas_immediate_fn  draw_immediate_callback,
+                     camera*                  cam,
+                     color                    background_color);
 
-    /// Destroys the owned Painter and animation renderer. The surface is
+    /// Destroys the owned Painter and renderers. The surface is
     /// owned by the DrawingAreaWidget, so it is not freed here.
     ~deferred_backend() override;
 
-    /// Clears the surface to the background color, replays the scene through a
-    /// fresh deferred_renderer, and requests a widget repaint.
+    /// Clears the surface to the background color, records both draw callbacks
+    /// through the same deferred_renderer, then flushes and requests a widget
+    /// repaint. The renderer is reused across redraws.
     /// @see render_backend::redraw
     void redraw() override;
 
@@ -64,14 +68,16 @@ private:
     /// the Painter. Called on construction and on every resize.
     void recreate_surface();
 
-    QWidget*       m_drawing_area;      ///< Target Qt widget (not owned); the DrawingAreaWidget supplying the surface.
-    draw_canvas_fn m_draw_callback;     ///< Application scene-drawing callback, invoked each redraw.
-    camera*        m_camera;            ///< Camera providing the view and world→screen transform (not owned).
-    color          m_background_color;  ///< Color the surface is cleared to before each frame.
+    QWidget*                           m_drawing_area;                   ///< Target Qt widget (not owned); the DrawingAreaWidget supplying the surface.
+    draw_canvas_persistent_fn          m_draw_persistent_callback;       ///< Application scene-drawing callback, invoked each redraw.
+    draw_canvas_immediate_fn           m_draw_immediate_callback;        ///< Records immediate content after the main scene, invoked after the persistent callback.
+    camera*                            m_camera;                         ///< Camera providing the view and world→screen transform (not owned).
+    color                              m_background_color;               ///< Color the surface is cleared to before each frame.
 
-    QImage*   m_surface            = nullptr; ///< Off-screen render target; owned by the DrawingAreaWidget, not freed here.
-    Painter*  m_painter            = nullptr; ///< Painter wrapping m_surface; owned, recreated on resize, deleted in dtor.
-    renderer* m_animation_renderer = nullptr; ///< Lazily created overlay renderer; owned, deleted in dtor.
+    QImage*                            m_surface = nullptr;              ///< Off-screen render target; owned by the DrawingAreaWidget, not freed here.
+    Painter*                           m_painter = nullptr;              ///< Painter wrapping m_surface; owned, recreated on resize, deleted in dtor.
+    std::unique_ptr<deferred_renderer> m_renderer = nullptr;             ///< Deferred renderer; owned, recreated on resize.
+    renderer*                          m_animation_renderer = nullptr;   ///< Lazily created overlay renderer; owned, deleted in dtor.
 };
 
 } // namespace ezgl

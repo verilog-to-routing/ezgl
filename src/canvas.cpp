@@ -47,12 +47,13 @@ namespace {
 // If the requested type is rhi but no GPU is available, falls back to
 // immediate (QPainter) transparently.
 std::unique_ptr<ezgl::render_backend> make_backend(
-    ezgl::renderer_type            type,
-    QWidget*                       widget, // RhiCanvasWidget*, DrawingAreaWidget*, or nullptr
-    ezgl::draw_canvas_fn           draw_callback,
-    ezgl::decide_reuse_geometry_fn decide_reuse_geometry_callback, // Only meaningful when the rhi renderer is used.
-    ezgl::camera*                  cam,
-    ezgl::color                    bg)
+    ezgl::renderer_type               type,
+    QWidget*                          widget, // RhiCanvasWidget*, DrawingAreaWidget*, or nullptr
+    ezgl::draw_canvas_persistent_fn   draw_persistent_callback,
+    ezgl::draw_canvas_immediate_fn    draw_immediate_callback,
+    ezgl::decide_reuse_geometry_fn    decide_reuse_geometry_callback, // Only meaningful when the rhi renderer is used.
+    ezgl::camera*                     cam,
+    ezgl::color                       bg)
 {
     ezgl::renderer_type effective = type;
     if (effective == ezgl::renderer_type::rhi && !ezgl::probe_rhi()) {
@@ -64,11 +65,11 @@ std::unique_ptr<ezgl::render_backend> make_backend(
         // qobject_cast returns nullptr for non-RhiCanvasWidget widgets and for
         // nullptr itself — rhi_backend interprets nullptr as headless mode.
         return std::make_unique<ezgl::rhi_backend>(
-            qobject_cast<ezgl::RhiCanvasWidget*>(widget), draw_callback, decide_reuse_geometry_callback, cam, bg);
+            qobject_cast<ezgl::RhiCanvasWidget*>(widget), draw_persistent_callback, draw_immediate_callback, decide_reuse_geometry_callback, cam, bg);
     }
     if (effective == ezgl::renderer_type::immediate)
-        return std::make_unique<ezgl::immediate_backend>(widget, draw_callback, cam, bg);
-    return std::make_unique<ezgl::deferred_backend>(widget, draw_callback, cam, bg);
+        return std::make_unique<ezgl::immediate_backend>(widget, draw_persistent_callback, draw_immediate_callback, cam, bg);
+    return std::make_unique<ezgl::deferred_backend>(widget, draw_persistent_callback, draw_immediate_callback, cam, bg);
 }
 
 static std::pair<int,int> resolve_output_size(int req_w, int req_h,
@@ -91,7 +92,7 @@ namespace ezgl {
 QImage canvas::render_to_image(int surface_width, int surface_height)
 {
   if (!m_backend)
-    m_backend = make_backend(m_renderer_type, nullptr, m_draw_callback, m_decide_reuse_geometry_callback, &m_camera, m_background_color);
+    m_backend = make_backend(m_renderer_type, nullptr, m_draw_persistent_callback, m_draw_immediate_callback, m_decide_reuse_geometry_callback, &m_camera, m_background_color);
 
   // Retarget the camera for the (w, h) framebuffer so compute_mvp produces
   // the right world→NDC matrix; restore afterward so the next live paint
@@ -159,14 +160,18 @@ void canvas::draw_offscreen(int output_width, int output_height)
 }
 
 canvas::canvas(std::string canvas_id,
-               draw_canvas_fn draw_callback,
+               draw_canvas_persistent_fn draw_persistent_callback,
                rectangle coordinate_system,
                color background_color)
     : m_canvas_id(std::move(canvas_id))
-    , m_draw_callback(draw_callback)
     , m_camera(coordinate_system)
     , m_background_color(background_color)
 {
+  if (draw_persistent_callback) {
+    m_draw_persistent_callback = draw_persistent_callback;
+  } else {
+    q_warning("canvas %s: persistent draw callback is NULL! If the immediate callback is set, the canvas will still render immediate content.", m_canvas_id.c_str());
+  }
 }
 
 void canvas::initialize(QWidget *drawing_area)
@@ -174,7 +179,7 @@ void canvas::initialize(QWidget *drawing_area)
   return_if_fail("initialize drawing_area", drawing_area != nullptr);
 
   m_drawing_area = drawing_area;
-  m_backend = make_backend(m_renderer_type, drawing_area, m_draw_callback, m_decide_reuse_geometry_callback, &m_camera, m_background_color);
+  m_backend = make_backend(m_renderer_type, drawing_area, m_draw_persistent_callback, m_draw_immediate_callback, m_decide_reuse_geometry_callback, &m_camera, m_background_color);
 
   // Wire up widget-specific signals after backend creation.
   if (RhiCanvasWidget* rw = qobject_cast<RhiCanvasWidget*>(drawing_area)) {
@@ -209,7 +214,7 @@ int canvas::width() const
   // Headless mode (e.g. --disp off + save_graphics): the widget tree is
   // never constructed so m_drawing_area is null. Fall back to the camera's
   // widget rect, which render_to_image() updates to the output framebuffer
-  // size before invoking the draw callback.
+  // size before invoking the draw callbacks.
   if (m_drawing_area == nullptr) return (int)m_camera.get_widget().width();
   return m_drawing_area->width();
 }
@@ -238,6 +243,27 @@ void canvas::redraw_at_view_change(view_change_reason reason)
 {
   if (m_backend)
     m_backend->redraw_at_view_change(reason);
+}
+
+void canvas::set_decide_reuse_geometry_callback(decide_reuse_geometry_fn cbk)
+{
+  if (cbk) {
+    m_decide_reuse_geometry_callback = cbk;
+  } else {
+    // m_decide_reuse_geometry_callback is initialized to a no-op lambda in the constructor,
+    // so here we just keep using that.
+    q_warning("canvas: set_decide_reuse_geometry_callback() called with nullptr; camera-only redraws will always be used.");
+  }
+}
+
+void canvas::set_draw_immediate_callback(draw_canvas_immediate_fn cbk)
+{
+  if (cbk) {
+    m_draw_immediate_callback = cbk;
+  } else {
+    // m_draw_immediate_callback is initialized to a no-op lambda in the constructor, like m_decide_reuse_geometry_callback.
+    q_warning("canvas: set_draw_immediate_callback() called with nullptr; immediate redraws will be disabled.");
+  }
 }
 
 renderer *canvas::create_animation_renderer()
